@@ -4,4 +4,4 @@ OK = "OK"
 NIL = "(nil)"
 ERR_UNKNOWN_COMMAND = "ERR unknown command"
 ERR_WRONG_ARGS = "ERR wrong number of arguments"
-# Add more constants as you need them. Check the Gradebot docs for exact text.
+ERR_NOT_INTEGER = "ERR value is not an integer"

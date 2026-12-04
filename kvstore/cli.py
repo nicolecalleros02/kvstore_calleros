@@ -1,9 +1,7 @@
-"""Command-line interface: parse input lines, run commands, print results."""
-
 import sys
 
 from kvstore.log import Log
-from kvstore.responses import ERR_UNKNOWN_COMMAND, ERR_WRONG_ARGS
+from kvstore.responses import ERR_NOT_INTEGER, ERR_UNKNOWN_COMMAND, ERR_WRONG_ARGS
 from kvstore.store import Store
 
 
@@ -24,11 +22,6 @@ def parse(line: str) -> tuple[str, list[str]] | None:
 
 
 def execute(store: Store, command: str, args: list[str], log: Log | None = None) -> str:
-    """Run one command against the store and return the response text.
-
-    If a log is given, successful writes are appended to it. Replay passes
-    no log, so replaying never re-writes the file.
-    """
     if command == "SET":
         if len(args) != 2:
             return ERR_WRONG_ARGS
@@ -43,14 +36,45 @@ def execute(store: Store, command: str, args: list[str], log: Log | None = None)
     if command == "DEL":
         if len(args) != 1:
             return ERR_WRONG_ARGS
-        result = store.delete(args[0])
+        deleted = store.delete(args[0])
         if log is not None:
             log.append("DEL", args)
-        return str(result)
+        return str(deleted)
     if command == "EXISTS":
         if len(args) != 1:
             return ERR_WRONG_ARGS
         return str(store.exists(args[0]))
+    if command == "MSET":
+        if len(args) < 2 or len(args) % 2 != 0:
+            return ERR_WRONG_ARGS
+        result = store.mset(args)
+        if log is not None:
+            log.append("MSET", args)
+        return result
+    if command == "MGET":
+        if len(args) < 1:
+            return ERR_WRONG_ARGS
+        return "\n".join(store.mget(args))
+    if command in ("INCR", "DECR"):
+        if len(args) != 1:
+            return ERR_WRONG_ARGS
+        try:
+            if command == "INCR":
+                number = store.incr(args[0])
+            else:
+                number = store.decr(args[0])
+        except ValueError:
+            return ERR_NOT_INTEGER
+        if log is not None:
+            log.append(command, args)
+        return str(number)
+    if command == "FLUSHDB":
+        if len(args) != 0:
+            return ERR_WRONG_ARGS
+        result = store.flushdb()
+        if log is not None:
+            log.append("FLUSHDB", [])
+        return result
     return ERR_UNKNOWN_COMMAND
 
 
