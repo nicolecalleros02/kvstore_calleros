@@ -1,3 +1,5 @@
+import pytest
+
 from kvstore.responses import NIL, OK
 from kvstore.store import Store
 
@@ -60,3 +62,43 @@ def test_many_keys_independent():
     store.delete("k50")
     assert store.get("k50") == NIL
     assert store.get("k51") == "51"
+
+
+def test_mset_then_get():
+    store = Store()
+    assert store.mset(["a", "1", "b", "2"]) == OK
+    assert store.get("a") == "1"
+    assert store.get("b") == "2"
+
+
+def test_mget_in_order_with_missing():
+    store = Store()
+    store.set("a", "1")
+    assert store.mget(["a", "zzz"]) == ["1", NIL]
+
+
+def test_incr_missing_key_starts_at_zero():
+    store = Store()
+    assert store.incr("n") == 1
+    assert store.incr("n") == 2
+
+
+def test_decr_missing_key():
+    store = Store()
+    assert store.decr("n") == -1
+
+
+def test_incr_non_integer_raises_and_keeps_value():
+    store = Store()
+    store.set("s", "abc")
+    with pytest.raises(ValueError):
+        store.incr("s")
+    assert store.get("s") == "abc"
+
+
+def test_flushdb_clears_everything():
+    store = Store()
+    store.mset(["a", "1", "b", "2"])
+    assert store.flushdb() == OK
+    assert store.exists("a") == 0
+    assert store.exists("b") == 0

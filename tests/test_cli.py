@@ -1,6 +1,12 @@
 from kvstore.cli import execute, parse
 from kvstore.log import Log
-from kvstore.responses import ERR_UNKNOWN_COMMAND, ERR_WRONG_ARGS, NIL, OK
+from kvstore.responses import (
+    ERR_NOT_INTEGER,
+    ERR_UNKNOWN_COMMAND,
+    ERR_WRONG_ARGS,
+    NIL,
+    OK,
+)
 from kvstore.store import Store
 
 
@@ -67,3 +73,43 @@ def test_restart_restores_state(tmp_path):
         execute(second, command, args)
     assert execute(second, "GET", ["a"]) == "2"
     assert execute(second, "GET", ["b"]) == NIL
+
+
+def test_mset_odd_args_is_wrong_args():
+    store = Store()
+    assert execute(store, "MSET", ["a", "1", "b"]) == ERR_WRONG_ARGS
+
+
+def test_mget_joins_lines():
+    store = Store()
+    execute(store, "SET", ["a", "1"])
+    assert execute(store, "MGET", ["a", "missing"]) == "1\n(nil)"
+
+
+def test_incr_non_integer_returns_error():
+    store = Store()
+    execute(store, "SET", ["s", "abc"])
+    assert execute(store, "INCR", ["s"]) == ERR_NOT_INTEGER
+
+
+def test_flushdb_with_args_is_wrong_args():
+    store = Store()
+    assert execute(store, "FLUSHDB", ["extra"]) == ERR_WRONG_ARGS
+
+
+def test_restart_new_commands(tmp_path):
+    log = Log(str(tmp_path / "data.db"))
+    first = Store()
+    execute(first, "MSET", ["a", "1", "b", "2"], log)
+    execute(first, "INCR", ["a"], log)
+    execute(first, "SET", ["s", "abc"], log)
+    execute(first, "INCR", ["s"], log)  # fails, must not be logged
+    execute(first, "FLUSHDB", [], log)
+    execute(first, "SET", ["c", "9"], log)
+
+    second = Store()
+    for command, args in log.replay():
+        execute(second, command, args)
+    assert execute(second, "GET", ["a"]) == NIL
+    assert execute(second, "GET", ["c"]) == "9"
+    assert ("INCR", ["s"]) not in log.replay()
