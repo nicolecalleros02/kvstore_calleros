@@ -1,4 +1,5 @@
 from kvstore.cli import execute, parse
+from kvstore.log import Log
 from kvstore.responses import ERR_UNKNOWN_COMMAND, ERR_WRONG_ARGS, NIL, OK
 from kvstore.store import Store
 
@@ -51,3 +52,18 @@ def test_execute_unknown_command():
 
 def test_parse_handles_windows_line_endings():
     assert parse("GET a\r\n") == ("GET", ["a"])
+
+
+def test_restart_restores_state(tmp_path):
+    log = Log(str(tmp_path / "data.db"))
+    first = Store()
+    execute(first, "SET", ["a", "1"], log)
+    execute(first, "SET", ["a", "2"], log)  # last write wins
+    execute(first, "SET", ["b", "x"], log)
+    execute(first, "DEL", ["b"], log)
+
+    second = Store()  # simulates a fresh process
+    for command, args in log.replay():
+        execute(second, command, args)
+    assert execute(second, "GET", ["a"]) == "2"
+    assert execute(second, "GET", ["b"]) == NIL
