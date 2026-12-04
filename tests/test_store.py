@@ -4,6 +4,14 @@ from kvstore.responses import NIL, OK
 from kvstore.store import Store
 
 
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
 def test_set_then_get():
     store = Store()
     assert store.set("a", "1") == OK
@@ -102,3 +110,37 @@ def test_flushdb_clears_everything():
     assert store.flushdb() == OK
     assert store.exists("a") == 0
     assert store.exists("b") == 0
+
+
+def test_expire_at_missing_key_returns_zero():
+    store = Store(clock=FakeClock())
+    assert store.expire_at("nope", 1010.0) == 0
+
+
+def test_ttl_missing_and_no_expiry():
+    store = Store(clock=FakeClock())
+    assert store.ttl("nope") == -2
+    store.set("a", "1")
+    assert store.ttl("a") == -1
+
+
+def test_ttl_counts_down_and_key_expires():
+    clock = FakeClock()
+    store = Store(clock=clock)
+    store.set("a", "1")
+    assert store.expire_at("a", 1010.0) == 1
+    assert store.ttl("a") == 10
+    clock.now = 1004.0
+    assert store.ttl("a") == 6
+    clock.now = 1010.0
+    assert store.get("a") == NIL
+    assert store.exists("a") == 0
+    assert store.ttl("a") == -2
+
+
+def test_set_clears_expiry():
+    store = Store(clock=FakeClock())
+    store.set("a", "1")
+    store.expire_at("a", 1010.0)
+    store.set("a", "2")
+    assert store.ttl("a") == -1

@@ -22,6 +22,11 @@ def parse(line: str) -> tuple[str, list[str]] | None:
 
 
 def execute(store: Store, command: str, args: list[str], log: Log | None = None) -> str:
+    """Run one command against the store and return the response text.
+
+    If a log is given, successful writes are appended to it. Replay passes
+    no log, so replaying never re-writes the file.
+    """
     if command == "SET":
         if len(args) != 2:
             return ERR_WRONG_ARGS
@@ -75,6 +80,30 @@ def execute(store: Store, command: str, args: list[str], log: Log | None = None)
         if log is not None:
             log.append("FLUSHDB", [])
         return result
+    if command == "EXPIRE":
+        if len(args) != 2:
+            return ERR_WRONG_ARGS
+        try:
+            seconds = int(args[1])
+        except ValueError:
+            return ERR_NOT_INTEGER
+        deadline = store.clock() + seconds
+        expired = store.expire_at(args[0], deadline)
+        if expired == 1 and log is not None:
+            log.append("EXPIREAT", [args[0], str(deadline)])
+        return str(expired)
+    if command == "EXPIREAT":  # internal: written by EXPIRE, used by log replay
+        if len(args) != 2:
+            return ERR_WRONG_ARGS
+        try:
+            deadline = float(args[1])
+        except ValueError:
+            return ERR_NOT_INTEGER
+        return str(store.expire_at(args[0], deadline))
+    if command == "TTL":
+        if len(args) != 1:
+            return ERR_WRONG_ARGS
+        return str(store.ttl(args[0]))
     return ERR_UNKNOWN_COMMAND
 
 

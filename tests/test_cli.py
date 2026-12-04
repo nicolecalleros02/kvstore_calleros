@@ -113,3 +113,25 @@ def test_restart_new_commands(tmp_path):
     assert execute(second, "GET", ["a"]) == NIL
     assert execute(second, "GET", ["c"]) == "9"
     assert ("INCR", ["s"]) not in log.replay()
+
+
+def test_expire_non_integer_returns_error():
+    store = Store()
+    assert execute(store, "EXPIRE", ["a", "x"]) == ERR_NOT_INTEGER
+
+
+def test_ttl_without_key_is_wrong_args():
+    store = Store()
+    assert execute(store, "TTL", []) == ERR_WRONG_ARGS
+
+
+def test_restart_keeps_expiry_deadline(tmp_path):
+    log = Log(str(tmp_path / "data.db"))
+    first = Store()
+    execute(first, "SET", ["a", "1"], log)
+    assert execute(first, "EXPIRE", ["a", "100"], log) == "1"
+
+    second = Store()  # simulates a fresh process
+    for command, args in log.replay():
+        execute(second, command, args)
+    assert 0 < int(execute(second, "TTL", ["a"])) <= 100
