@@ -144,3 +144,38 @@ def test_set_clears_expiry():
     store.expire_at("a", 1010.0)
     store.set("a", "2")
     assert store.ttl("a") == -1
+
+
+def test_hset_hget_hgetall():
+    store = Store()
+    assert store.hset("h", "b", "2") == 1
+    assert store.hset("h", "a", "1") == 1
+    assert store.hset("h", "a", "9") == 0
+    assert store.hget("h", "a") == "9"
+    assert store.hget("h", "zzz") == NIL
+    assert store.hget("nohash", "a") == NIL
+    assert store.hgetall("h") == ["a 9", "b 2"]
+
+
+def test_list_push_order_and_lrange():
+    store = Store()
+    store.push("l", "1", left=True)
+    store.push("l", "2", left=True)
+    store.push("l", "3", left=False)
+    assert store.lrange("l", 0, -1) == ["2", "1", "3"]
+    assert store.lrange("l", -2, -1) == ["1", "3"]
+    assert store.lrange("l", 0, 99) == ["2", "1", "3"]
+    assert store.lrange("l", 5, 9) == []
+    assert store.lrange("missing", 0, -1) == []
+
+
+def test_wrong_type_raises():
+    store = Store()
+    store.set("s", "1")
+    store.hset("h", "f", "v")
+    with pytest.raises(TypeError):
+        store.hset("s", "f", "v")
+    with pytest.raises(TypeError):
+        store.get("h")
+    with pytest.raises(TypeError):
+        store.push("h", "x", left=True)

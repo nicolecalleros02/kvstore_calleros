@@ -4,6 +4,7 @@ from kvstore.responses import (
     ERR_NOT_INTEGER,
     ERR_UNKNOWN_COMMAND,
     ERR_WRONG_ARGS,
+    ERR_WRONGTYPE,
     NIL,
     OK,
 )
@@ -135,3 +136,26 @@ def test_restart_keeps_expiry_deadline(tmp_path):
     for command, args in log.replay():
         execute(second, command, args)
     assert 0 < int(execute(second, "TTL", ["a"])) <= 100
+
+
+def test_wrong_type_returns_error():
+    store = Store()
+    execute(store, "SET", ["a", "1"])
+    assert execute(store, "HSET", ["a", "f", "v"]) == ERR_WRONGTYPE
+    execute(store, "HSET", ["h", "f", "v"])
+    assert execute(store, "GET", ["h"]) == ERR_WRONGTYPE
+
+
+def test_restart_hashes_and_lists(tmp_path):
+    log = Log(str(tmp_path / "data.db"))
+    first = Store()
+    execute(first, "HSET", ["h", "f", "v"], log)
+    execute(first, "RPUSH", ["l", "a"], log)
+    execute(first, "LPUSH", ["l", "b"], log)
+    execute(first, "HSET", ["l", "f", "v"], log)  # wrong type, not logged
+
+    second = Store()
+    for command, args in log.replay():
+        execute(second, command, args)
+    assert execute(second, "HGET", ["h", "f"]) == "v"
+    assert execute(second, "LRANGE", ["l", "0", "-1"]) == "b\na"
