@@ -33,14 +33,15 @@ class Log:
         with open(self.path, encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
+                # Skip blank lines, which can happen if the last record was half-written
+                # when the process crashed. Also skip any line that is not valid JSON.
                 if not line:
                     continue
                 try:
                     record = json.loads(line)
                 except json.JSONDecodeError:
-                    #  If a line is not valid JSON, it is considered corrupt and skipped. This ensures that the replay process continues even if there are malformed records in the log file.
                     continue
-                # Only accept records that are a non-empty list. This ensures that the replayed records have the expected structure of a command followed by its arguments.
+                # Only accept records that are a non-empty list.
                 if not isinstance(record, list) or not record:
                     continue
                 # record[0] is the command name, the rest are its arguments.

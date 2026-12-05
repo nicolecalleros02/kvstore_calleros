@@ -13,13 +13,16 @@ def merge_sort(items: list[str]) -> list[str]:
     """Return a new list sorted in lexicographic order (our own sort)."""
     if len(items) <= 1:
         return items
-    # Split the list into two halves, recursively sort each half, and then merge the sorted halves back together.
+    # Split the list into two halves, recursively sort each half,
+    # and then merge the sorted halves back together.
     mid = len(items) // 2
     left = merge_sort(items[:mid])
     right = merge_sort(items[mid:])
     merged: list[str] = []
     i = j = 0
-    # Merge the two sorted halves into a single sorted list. Compare the elements from the left and right halves, and append the smaller element to the merged list. Continue this process until all elements from both halves have been added to the merged list. Finally, return the merged list as the result of the merge sort.
+    # Merge the two sorted halves into a single sorted list. Compare the
+    # elements from the left and right halves, and append the smaller
+    # element to the merged list.
     while i < len(left) and j < len(right):
         if left[i] <= right[j]:
             merged.append(left[i])
@@ -27,7 +30,8 @@ def merge_sort(items: list[str]) -> list[str]:
         else:
             merged.append(right[j])
             j += 1
-    # Append any remaining elements from the left and right halves to the merged list. This ensures that all elements are included in the final sorted list, even if one half has more elements than the other. The merged list is then returned as the final result of the merge sort algorithm.
+    # Append any remaining elements from the left and right halves
+    # to the merged list.
     merged.extend(left[i:])
     merged.extend(right[j:])
     return merged
@@ -76,7 +80,7 @@ class Store:
     def get(self, key: str) -> str:
         """Return the value for key, or NIL. Raises TypeError if not a string."""
         value = self._typed(key, str)
-        # If the value is None, it means that the key does not exist or has expired, so we return NIL. Otherwise, we return the actual value associated with the key.
+        # If the value is None, it means that the key does not exist or has expired.
         if value is None:
             return NIL
         return value
@@ -142,7 +146,7 @@ class Store:
         if not self.data.contains(key):
             return 0
         self.expires.put(key, deadline)
-        # Return 1 to indicate that the expiry was successfully set for the existing key. If the key does not exist, return 0 to indicate that the expiry could not be set.
+        # Return 1 to indicate that the expiry was successfully set for existing key.
         self._purge(key)
         return 1
 
@@ -159,7 +163,8 @@ class Store:
     def hset(self, name: str, field: str, value: str) -> int:
         """Set a hash field. Return 1 if the field is new, 0 if replaced."""
         table = self._typed(name, HashTable)
-        # If the hash does not exist, create a new HashTable and store it in self.data under the given name. Then, check if the field already exists in the hash table. If it does, replace its value with the new value. If it does not exist, add the new field-value pair to the hash table. Finally, return 1 if the field was newly added, or 0 if it was replaced.
+        # If the hash does not exist, create a new HashTable and store
+        # it in self.data under the given name.
         if table is None:
             table = HashTable()
             self.data.put(name, table)
@@ -206,12 +211,13 @@ class Store:
         if items is None:
             return []
         n = len(items)
-        # Adjust start and stop indices to handle negative values and ensure they are within bounds. If start is greater than stop after adjustment, return an empty list. Otherwise, return the sublist of items from start to stop (inclusive).
+        # Adjust start and stop indices to handle negative values and
+        # ensure they are within bounds.
         if start < 0:
             start += n
         if stop < 0:
             stop += n
-        # Ensure start and stop are within the valid range of indices for the list. If start is less than 0, set it to 0. If stop is greater than or equal to n, set it to n - 1. This ensures that the returned sublist will not exceed the bounds of the original list.
+        # Ensure start and stop are within the valid range of indices for the list.
         start = max(start, 0)
         stop = min(stop, n - 1)
         if start > stop:

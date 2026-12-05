@@ -29,7 +29,8 @@ class HashTable:
     def put(self, key: str, value: Any) -> None:
         """Insert or replace a key. Resize if load factor exceeds 0.75."""
         bucket = self.buckets[self._index(key)]
-        # If the key already exists, replace its value. Otherwise, append a new (key, value) pair.
+        # If the key already exists, replace its value.
+        # Otherwise, append a new (key, value) pair.
         for i, (k, _) in enumerate(bucket):
             if k == key:
                 bucket[i] = (key, value)  # replace: last write wins
@@ -43,7 +44,8 @@ class HashTable:
     def get(self, key: str) -> Any:
         """Return the value for key, or None if missing."""
         for k, v in self.buckets[self._index(key)]:
-            # If the key matches, return the corresponding value. Otherwise, return None to indicate the key is missing.
+            # If the key matches, return the corresponding value.
+            # Otherwise, return None to indicate the key is missing.
             if k == key:
                 return v
         return None
@@ -52,7 +54,8 @@ class HashTable:
         """Remove key. Return True if it existed."""
         bucket = self.buckets[self._index(key)]
         for i, (k, _) in enumerate(bucket):
-            # If the key matches, delete the (key, value) pair from the bucket, decrement the size, and return True to indicate that the key existed. Otherwise, return False to indicate that the key was not found.
+            # If the key matches, delete the (key, value) pair from the bucket,
+            # decrement the size, and return True to indicate that the key existed.
             if k == key:
                 del bucket[i]
                 self.size -= 1
@@ -62,7 +65,8 @@ class HashTable:
     def contains(self, key: str) -> bool:
         """Check existence separately from get(), so stored None stays unambiguous."""
         for k, _ in self.buckets[self._index(key)]:
-            # If the key matches, return True to indicate that the key exists in the hash table. Otherwise, return False to indicate that the key is not present.
+            # If the key matches, return True to indicate that the
+            # key exists in the hash table.
             if k == key:
                 return True
         return False
@@ -85,7 +89,8 @@ class HashTable:
         new_buckets: list[list[tuple[str, Any]]] = [
             [] for _ in range(len(self.buckets) * 2)
         ]
-        # Rehash every (key, value) pair into the new buckets. The index for each key must be recomputed because it depends on the new bucket count.
+        # Rehash every (key, value) pair into the new buckets. The index for each key
+        # must be recomputed because it depends on the new bucket count.
         for bucket in self.buckets:
             for k, v in bucket:
                 # Index must be recomputed: it depends on the bucket count.
