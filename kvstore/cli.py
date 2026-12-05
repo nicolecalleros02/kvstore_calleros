@@ -1,7 +1,12 @@
 import sys
 
 from kvstore.log import Log
-from kvstore.responses import ERR_NOT_INTEGER, ERR_UNKNOWN_COMMAND, ERR_WRONG_ARGS
+from kvstore.responses import (
+    ERR_NOT_INTEGER,
+    ERR_UNKNOWN_COMMAND,
+    ERR_WRONG_ARGS,
+    ERR_WRONGTYPE,
+)
 from kvstore.store import Store
 
 
@@ -22,6 +27,14 @@ def parse(line: str) -> tuple[str, list[str]] | None:
 
 
 def execute(store: Store, command: str, args: list[str], log: Log | None = None) -> str:
+    """Run one command; a wrong-type access becomes ERR_WRONGTYPE."""
+    try:
+        return _run(store, command, args, log)
+    except TypeError:
+        return ERR_WRONGTYPE
+
+
+def _run(store: Store, command: str, args: list[str], log: Log | None = None) -> str:
     """Run one command against the store and return the response text.
 
     If a log is given, successful writes are appended to it. Replay passes
@@ -104,6 +117,36 @@ def execute(store: Store, command: str, args: list[str], log: Log | None = None)
         if len(args) != 1:
             return ERR_WRONG_ARGS
         return str(store.ttl(args[0]))
+    if command == "HSET":
+        if len(args) != 3:
+            return ERR_WRONG_ARGS
+        added = store.hset(args[0], args[1], args[2])
+        if log is not None:
+            log.append("HSET", args)
+        return str(added)
+    if command == "HGET":
+        if len(args) != 2:
+            return ERR_WRONG_ARGS
+        return store.hget(args[0], args[1])
+    if command == "HGETALL":
+        if len(args) != 1:
+            return ERR_WRONG_ARGS
+        return "\n".join(store.hgetall(args[0]))
+    if command in ("LPUSH", "RPUSH"):
+        if len(args) != 2:
+            return ERR_WRONG_ARGS
+        length = store.push(args[0], args[1], left=command == "LPUSH")
+        if log is not None:
+            log.append(command, args)
+        return str(length)
+    if command == "LRANGE":
+        if len(args) != 3:
+            return ERR_WRONG_ARGS
+        try:
+            start, stop = int(args[1]), int(args[2])
+        except ValueError:
+            return ERR_NOT_INTEGER
+        return "\n".join(store.lrange(args[0], start, stop))
     return ERR_UNKNOWN_COMMAND
 
 

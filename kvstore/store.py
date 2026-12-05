@@ -1,13 +1,17 @@
 import math
 import time
 from collections.abc import Callable
+from typing import Any
 
 from kvstore.hashtable import HashTable
 from kvstore.responses import NIL, OK
 
 
 class Store:
-    """Holds the key-value data and implements each command."""
+    """Holds the key-value data and implements each command.
+
+    A value in self.data is a str, a HashTable (hash), or a list.
+    """
 
     def __init__(self, clock: Callable[[], float] = time.time) -> None:
         # Own hash table, not a built-in dict.
@@ -24,6 +28,19 @@ class Store:
             self.data.delete(key)
             self.expires.delete(key)
 
+    def _typed(self, key: str, kind: type) -> Any:
+        """Return the value if it exists and has the right type, else None.
+
+        Raises TypeError if the key exists but holds a different type.
+        """
+        self._purge(key)
+        if not self.data.contains(key):
+            return None
+        value = self.data.get(key)
+        if not isinstance(value, kind):
+            raise TypeError
+        return value
+
     def set(self, key: str, value: str) -> str:
         """Store a value. put() replaces any old value (last write wins)."""
         self.data.put(key, value)
@@ -31,20 +48,20 @@ class Store:
         return OK
 
     def get(self, key: str) -> str:
-        """Return the value for key, or NIL if it doesn't exist."""
-        self._purge(key)
-        if not self.data.contains(key):
+        """Return the value for key, or NIL. Raises TypeError if not a string."""
+        value = self._typed(key, str)
+        if value is None:
             return NIL
-        return self.data.get(key)
+        return value
 
     def delete(self, key: str) -> int:
-        """Remove a key. Return 1 if it existed, else 0."""
+        """Remove a key of any type. Return 1 if it existed, else 0."""
         self._purge(key)
         self.expires.delete(key)
         return int(self.data.delete(key))
 
     def exists(self, key: str) -> int:
-        """Return 1 if the key exists, else 0."""
+        """Return 1 if the key exists (any type), else 0."""
         self._purge(key)
         return int(self.data.contains(key))
 
@@ -56,8 +73,14 @@ class Store:
         return OK
 
     def mget(self, keys: list[str]) -> list[str]:
-        """Return each key's value, or NIL for missing keys, in order."""
-        return [self.get(key) for key in keys]
+        """Return each key's value, or NIL for missing or non-string keys."""
+        results = []
+        for key in keys:
+            try:
+                results.append(self.get(key))
+            except TypeError:
+                results.append(NIL)
+        return results
 
     def incr(self, key: str) -> int:
         """Add 1 to a numeric value (a missing key counts as 0)."""
@@ -68,13 +91,13 @@ class Store:
         return self._add(key, -1)
 
     def _add(self, key: str, delta: int) -> int:
-        """Shared logic for INCR/DECR. Raises ValueError if not an integer."""
-        self._purge(key)
-        if self.data.contains(key):
-            # int() raises ValueError for non-integers; nothing is written then.
-            current = int(self.data.get(key))
-        else:
-            current = 0
+        """Shared logic for INCR/DECR.
+
+        Raises ValueError if not an integer, TypeError if not a string.
+        """
+        raw = self._typed(key, str)
+        # int() raises ValueError for non-integers; nothing is written then.
+        current = 0 if raw is None else int(raw)
         new_value = current + delta
         # put() keeps any existing expiry, since we don't touch self.expires.
         self.data.put(key, str(new_value))
@@ -92,6 +115,8 @@ class Store:
         if not self.data.contains(key):
             return 0
         self.expires.put(key, deadline)
+        # If the deadline is already past (for example during log replay),
+        # this removes the key right away.
         self._purge(key)
         return 1
 
@@ -104,3 +129,55 @@ class Store:
         if deadline is None:
             return -1
         return math.ceil(deadline - self.clock())
+
+    def hset(self, name: str, field: str, value: str) -> int:
+        """Set a hash field. Return 1 if the field is new, 0 if replaced."""
+        table = self._typed(name, HashTable)
+        if table is None:
+            table = HashTable()
+            self.data.put(name, table)
+        is_new = not table.contains(field)
+        table.put(field, value)
+        return int(is_new)
+
+    def hget(self, name: str, field: str) -> str:
+        """Return a hash field's value, or NIL if the hash or field is missing."""
+        table = self._typed(name, HashTable)
+        if table is None or not table.contains(field):
+            return NIL
+        return table.get(field)
+
+    def hgetall(self, name: str) -> list[str]:
+        """Return 'field value' lines for a hash, sorted by field."""
+        table = self._typed(name, HashTable)
+        if table is None:
+            return []
+        return [f"{field} {table.get(field)}" for field in sorted(table.keys())]
+
+    def push(self, key: str, value: str, left: bool) -> int:
+        """Add to the front (left) or back of a list. Return the new length."""
+        items = self._typed(key, list)
+        if items is None:
+            items = []
+            self.data.put(key, items)
+        if left:
+            items.insert(0, value)
+        else:
+            items.append(value)
+        return len(items)
+
+    def lrange(self, key: str, start: int, stop: int) -> list[str]:
+        """Return list items from start to stop, inclusive. Negatives count back."""
+        items = self._typed(key, list)
+        if items is None:
+            return []
+        n = len(items)
+        if start < 0:
+            start += n
+        if stop < 0:
+            stop += n
+        start = max(start, 0)
+        stop = min(stop, n - 1)
+        if start > stop:
+            return []
+        return items[start : stop + 1]
