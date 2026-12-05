@@ -1,3 +1,5 @@
+"""Tests for the command-line interface (CLI) of the key-value store."""
+
 from kvstore.cli import Session, execute, parse
 from kvstore.log import Log
 from kvstore.responses import (

@@ -1,3 +1,5 @@
+"""Tests for the HashTable class in kvstore/hashtable.py"""
+
 from kvstore.hashtable import HashTable
 
 

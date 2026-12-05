@@ -1,3 +1,5 @@
+"""Tests for the Log class in kvstore/log.py"""
+
 from kvstore.log import Log
 
 
