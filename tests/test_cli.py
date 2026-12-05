@@ -1,6 +1,8 @@
 from kvstore.cli import Session, execute, parse
 from kvstore.log import Log
 from kvstore.responses import (
+    ERR_IN_TRANSACTION,
+    ERR_NO_TRANSACTION,
     ERR_NOT_INTEGER,
     ERR_UNKNOWN_COMMAND,
     ERR_WRONG_ARGS,
@@ -84,7 +86,7 @@ def test_mset_odd_args_is_wrong_args():
 def test_mget_joins_lines():
     store = Store()
     execute(store, "SET", ["a", "1"])
-    assert execute(store, "MGET", ["a", "missing"]) == "1\n(nil)"
+    assert execute(store, "MGET", ["a", "missing"]) == f"1\n{NIL}"
 
 
 def test_incr_non_integer_returns_error():
@@ -165,14 +167,38 @@ def test_range_wrong_args_and_output():
     store = Store()
     assert execute(store, "RANGE", ["a"]) == ERR_WRONG_ARGS
     execute(store, "MSET", ["b", "1", "a", "1", "z", "1"])
-    assert execute(store, "RANGE", ["a", "b"]) == "a\nb"
+    assert execute(store, "RANGE", ["a", "b"]) == "a\nb\nEND"
+    assert execute(store, "RANGE", ["x", "y"]) == "END"
+
+
+def test_range_empty_string_means_unbounded():
+    store = Store()
+    execute(store, "MSET", ["c", "1", "d", "1", "e", "1"])
+    assert execute(store, "RANGE", ["d", '""']) == "d\ne\nEND"
+    assert execute(store, "RANGE", ['""', "d"]) == "c\nd\nEND"
+
+
+def test_pop_commands_and_restart(tmp_path):
+    log = Log(str(tmp_path / "data.db"))
+    first = Store()
+    execute(first, "RPUSH", ["l", "item1"], log)
+    execute(first, "RPUSH", ["l", "item2"], log)
+    execute(first, "RPUSH", ["l", "item3"], log)
+    assert execute(first, "LPOP", ["l"], log) == "item1"
+    assert execute(first, "RPOP", ["l"], log) == "item3"
+
+    second = Store()
+    for command, args in log.replay():
+        execute(second, command, args)
+    assert execute(second, "LRANGE", ["l", "0", "-1"]) == "item2"
 
 
 def test_transaction_commit_and_abort(tmp_path):
     log = Log(str(tmp_path / "data.db"))
     session = Session(Store(), log)
     session.handle("BEGIN", [])
-    assert session.handle("SET", ["a", "1"]) == "QUEUED"
+    assert session.handle("SET", ["a", "1"]) == OK
+    assert session.handle("GET", ["a"]) == "1"  # sees its own write
     assert log.replay() == []  # nothing on disk yet
     session.handle("COMMIT", [])
     assert session.handle("GET", ["a"]) == "1"
@@ -181,13 +207,13 @@ def test_transaction_commit_and_abort(tmp_path):
     session.handle("BEGIN", [])
     session.handle("SET", ["b", "2"])
     session.handle("ABORT", [])
-    assert session.handle("GET", ["b"]) == "(nil)"
+    assert session.handle("GET", ["b"]) == NIL
     assert log.replay() == [("SET", ["a", "1"])]
 
 
 def test_transaction_errors():
     session = Session(Store())
-    assert session.handle("COMMIT", []) == "ERR no transaction in progress"
-    assert session.handle("ABORT", []) == "ERR no transaction in progress"
+    assert session.handle("COMMIT", []) == ERR_NO_TRANSACTION
+    assert session.handle("ABORT", []) == ERR_NO_TRANSACTION
     session.handle("BEGIN", [])
-    assert session.handle("BEGIN", []) == "ERR transaction already in progress"
+    assert session.handle("BEGIN", []) == ERR_IN_TRANSACTION

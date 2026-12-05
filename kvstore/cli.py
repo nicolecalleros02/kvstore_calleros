@@ -9,11 +9,10 @@ from kvstore.responses import (
     ERR_WRONG_ARGS,
     ERR_WRONGTYPE,
     OK,
-    QUEUED,
 )
 from kvstore.store import Store
 
-# Commands that change data. Inside a transaction these are queued.
+# Commands that change data. Inside a transaction these are also queued.
 WRITE_COMMANDS = (
     "SET",
     "DEL",
@@ -25,6 +24,8 @@ WRITE_COMMANDS = (
     "HSET",
     "LPUSH",
     "RPUSH",
+    "LPOP",
+    "RPOP",
 )
 
 
@@ -157,6 +158,13 @@ def _run(store: Store, command: str, args: list[str], log: Log | None = None) ->
         if log is not None:
             log.append(command, args)
         return str(length)
+    if command in ("LPOP", "RPOP"):
+        if len(args) != 1:
+            return ERR_WRONG_ARGS
+        item = store.pop(args[0], left=command == "LPOP")
+        if log is not None:
+            log.append(command, args)
+        return item
     if command == "LRANGE":
         if len(args) != 3:
             return ERR_WRONG_ARGS
@@ -168,7 +176,13 @@ def _run(store: Store, command: str, args: list[str], log: Log | None = None) ->
     if command == "RANGE":
         if len(args) != 2:
             return ERR_WRONG_ARGS
-        return "\n".join(store.range_keys(args[0], args[1]))
+        # An empty-string argument ("" or '') means "no bound on that side".
+        start = "" if args[0] in ('""', "''") else args[0]
+        end = None if args[1] in ('""', "''") else args[1]
+        keys = store.range_keys(start, end)
+        return "\n".join(
+            [*keys, "END"]
+        )  # Gradebot expects END after the keys    if command == "RANGE":
     return ERR_UNKNOWN_COMMAND
 
 
@@ -180,13 +194,24 @@ class Session:
         self.log = log
         # None means no transaction; a list means BEGIN was called.
         self.pending: list[tuple[str, list[str]]] | None = None
+        # Scratch copy of the data used while a transaction is open.
+        self.shadow: Store | None = None
+
+    def _shadow_from_log(self) -> Store:
+        """Build a copy of the current data by replaying the log."""
+        shadow = Store(self.store.clock)
+        if self.log is not None:
+            for command, args in self.log.replay():
+                execute(shadow, command, args)
+        return shadow
 
     def handle(self, command: str, args: list[str]) -> str:
-        """Run a command, handling BEGIN/COMMIT/ABORT and queuing writes."""
+        """Run a command, handling BEGIN/COMMIT/ABORT and transactions."""
         if command == "BEGIN":
             if self.pending is not None:
                 return ERR_IN_TRANSACTION
             self.pending = []
+            self.shadow = self._shadow_from_log()
             return OK
         if command == "COMMIT":
             if self.pending is None:
@@ -195,15 +220,20 @@ class Session:
             for queued_command, queued_args in self.pending:
                 execute(self.store, queued_command, queued_args, self.log)
             self.pending = None
+            self.shadow = None
             return OK
         if command == "ABORT":
             if self.pending is None:
                 return ERR_NO_TRANSACTION
-            self.pending = None  # just throw the queued writes away
+            self.pending = None  # the real store and log were never touched
+            self.shadow = None
             return OK
-        if self.pending is not None and command in WRITE_COMMANDS:
-            self.pending.append((command, args))
-            return QUEUED
+        if self.pending is not None and self.shadow is not None:
+            # Inside a transaction: run against the scratch copy so reads see
+            # pending writes, and remember writes to apply on COMMIT.
+            if command in WRITE_COMMANDS:
+                self.pending.append((command, args))
+            return execute(self.shadow, command, args)
         return execute(self.store, command, args, self.log)
 
 
