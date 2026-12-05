@@ -1,7 +1,7 @@
 import pytest
 
 from kvstore.responses import NIL, OK
-from kvstore.store import Store
+from kvstore.store import Store, merge_sort
 
 
 class FakeClock:
@@ -179,3 +179,34 @@ def test_wrong_type_raises():
         store.get("h")
     with pytest.raises(TypeError):
         store.push("h", "x", left=True)
+
+
+def test_merge_sort():
+    assert merge_sort(["b", "c", "a", "ab", ""]) == ["", "a", "ab", "b", "c"]
+    assert merge_sort([]) == []
+
+
+def test_range_inclusive_and_sorted():
+    store = Store()
+    store.mset(["d", "1", "a", "1", "c", "1", "b", "1"])
+    assert store.range_keys("b", "d") == ["b", "c", "d"]
+    assert store.range_keys("a", "a") == ["a"]
+
+
+def test_range_empty_result():
+    store = Store()
+    store.set("a", "1")
+    assert store.range_keys("x", "z") == []
+    assert store.range_keys("z", "x") == []  # start after end
+
+
+def test_range_skips_expired_and_non_strings():
+    clock = FakeClock()
+    store = Store(clock=clock)
+    store.set("a", "1")
+    store.set("b", "1")
+    store.hset("c", "f", "v")
+    store.push("d", "x", left=False)
+    store.expire_at("b", 1010.0)
+    clock.now = 1010.0
+    assert store.range_keys("a", "z") == ["a"]

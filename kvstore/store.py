@@ -7,6 +7,27 @@ from kvstore.hashtable import HashTable
 from kvstore.responses import NIL, OK
 
 
+def merge_sort(items: list[str]) -> list[str]:
+    """Return a new list sorted in lexicographic order (our own sort)."""
+    if len(items) <= 1:
+        return items
+    mid = len(items) // 2
+    left = merge_sort(items[:mid])
+    right = merge_sort(items[mid:])
+    merged: list[str] = []
+    i = j = 0
+    while i < len(left) and j < len(right):
+        if left[i] <= right[j]:
+            merged.append(left[i])
+            i += 1
+        else:
+            merged.append(right[j])
+            j += 1
+    merged.extend(left[i:])
+    merged.extend(right[j:])
+    return merged
+
+
 class Store:
     """Holds the key-value data and implements each command.
 
@@ -181,3 +202,16 @@ class Store:
         if start > stop:
             return []
         return items[start : stop + 1]
+
+    def range_keys(self, start: str, end: str) -> list[str]:
+        """Return string-valued keys with start <= key <= end, sorted."""
+        matches = []
+        for key in self.data.keys():  # keys() returns a copy, so purging is safe
+            self._purge(key)
+            if not self.data.contains(key):
+                continue  # it just expired
+            if not isinstance(self.data.get(key), str):
+                continue  # skip hashes and lists
+            if start <= key <= end:
+                matches.append(key)
+        return merge_sort(matches)

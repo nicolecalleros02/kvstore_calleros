@@ -147,6 +147,10 @@ def _run(store: Store, command: str, args: list[str], log: Log | None = None) ->
         except ValueError:
             return ERR_NOT_INTEGER
         return "\n".join(store.lrange(args[0], start, stop))
+    if command == "RANGE":
+        if len(args) != 2:
+            return ERR_WRONG_ARGS
+        return "\n".join(store.range_keys(args[0], args[1]))
     return ERR_UNKNOWN_COMMAND
 
 
