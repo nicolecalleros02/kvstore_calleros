@@ -159,3 +159,10 @@ def test_restart_hashes_and_lists(tmp_path):
         execute(second, command, args)
     assert execute(second, "HGET", ["h", "f"]) == "v"
     assert execute(second, "LRANGE", ["l", "0", "-1"]) == "b\na"
+
+
+def test_range_wrong_args_and_output():
+    store = Store()
+    assert execute(store, "RANGE", ["a"]) == ERR_WRONG_ARGS
+    execute(store, "MSET", ["b", "1", "a", "1", "z", "1"])
+    assert execute(store, "RANGE", ["a", "b"]) == "a\nb"
