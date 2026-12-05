@@ -37,6 +37,7 @@ def parse(line: str) -> tuple[str, list[str]] | None:
     line = line.strip()  # also removes the trailing \n or \r\n
     if not line:
         return None
+    # Split the line into the command and the rest of the line. The command is uppercased to make it case-insensitive. The rest of the line is split into arguments, with special handling for the SET command to allow spaces in the value.
     parts = line.split(None, 1)
     command = parts[0].upper()  # commands are case-insensitive
     rest = parts[1] if len(parts) > 1 else ""

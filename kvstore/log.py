@@ -38,9 +38,9 @@ class Log:
                 try:
                     record = json.loads(line)
                 except json.JSONDecodeError:
-                    # A half-written line (for example after a crash): skip it
-                    # instead of crashing, so earlier records still load.
-                    continue
+                   #  If a line is not valid JSON, it is considered corrupt and skipped. This ensures that the replay process continues even if there are malformed records in the log file.
+                   continue
+                # Only accept records that are a non-empty list. This ensures that the replayed records have the expected structure of a command followed by its arguments.
                 if not isinstance(record, list) or not record:
                     continue
                 # record[0] is the command name, the rest are its arguments.
