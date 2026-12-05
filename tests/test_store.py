@@ -1,4 +1,4 @@
-""" Tests for the Store class in kvstore/store.py"""
+"""Tests for the Store class in kvstore/store.py"""
 
 import pytest
 
@@ -192,6 +192,7 @@ def test_list_push_order_and_lrange():
     assert store.lrange("l", 5, 9) == []
     assert store.lrange("missing", 0, -1) == []
 
+
 # Tests for type checking
 def test_wrong_type_raises():
     store = Store()
@@ -238,6 +239,7 @@ def test_range_skips_expired_and_non_strings():
     store.expire_at("b", 1010.0)
     clock.now = 1010.0
     assert store.range_keys("a", "z") == ["a"]
+
 
 # Tests for popping elements from lists
 def test_pop_left_and_right():
