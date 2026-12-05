@@ -210,3 +210,15 @@ def test_range_skips_expired_and_non_strings():
     store.expire_at("b", 1010.0)
     clock.now = 1010.0
     assert store.range_keys("a", "z") == ["a"]
+
+
+def test_pop_left_and_right():
+    store = Store()
+    store.push("l", "a", left=False)
+    store.push("l", "b", left=False)
+    store.push("l", "c", left=False)
+    assert store.pop("l", left=True) == "a"
+    assert store.pop("l", left=False) == "c"
+    assert store.pop("l", left=True) == "b"
+    assert store.pop("l", left=True) == NIL
+    assert store.pop("missing", left=True) == NIL

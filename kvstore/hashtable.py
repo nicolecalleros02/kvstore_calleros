@@ -1,3 +1,5 @@
+"""A hash table with separate chaining. No built-in dict or set allowed."""
+
 from typing import Any
 
 MAX_LOAD_FACTOR = 0.75
@@ -69,6 +71,7 @@ class HashTable:
         self.size = 0
 
     def __len__(self) -> int:
+        """Return the number of stored keys."""
         return self.size
 
     def _resize(self) -> None:

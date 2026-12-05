@@ -1,3 +1,5 @@
+"""Store: the command logic. No printing or parsing happens here."""
+
 import math
 import time
 from collections.abc import Callable
@@ -173,7 +175,7 @@ class Store:
         table = self._typed(name, HashTable)
         if table is None:
             return []
-        return [f"{field} {table.get(field)}" for field in sorted(table.keys())]
+        return [f"{field} {table.get(field)}" for field in merge_sort(table.keys())]
 
     def push(self, key: str, value: str, left: bool) -> int:
         """Add to the front (left) or back of a list. Return the new length."""
@@ -186,6 +188,13 @@ class Store:
         else:
             items.append(value)
         return len(items)
+
+    def pop(self, key: str, left: bool) -> str:
+        """Remove and return the first (left) or last item, or NIL if empty."""
+        items = self._typed(key, list)
+        if not items:
+            return NIL
+        return items.pop(0) if left else items.pop()
 
     def lrange(self, key: str, start: int, stop: int) -> list[str]:
         """Return list items from start to stop, inclusive. Negatives count back."""
@@ -203,8 +212,11 @@ class Store:
             return []
         return items[start : stop + 1]
 
-    def range_keys(self, start: str, end: str) -> list[str]:
-        """Return string-valued keys with start <= key <= end, sorted."""
+    def range_keys(self, start: str, end: str | None) -> list[str]:
+        """Return string-valued keys with start <= key <= end, sorted.
+
+        end=None means no upper bound.
+        """
         matches = []
         for key in self.data.keys():  # keys() returns a copy, so purging is safe
             self._purge(key)
@@ -212,6 +224,6 @@ class Store:
                 continue  # it just expired
             if not isinstance(self.data.get(key), str):
                 continue  # skip hashes and lists
-            if start <= key <= end:
+            if key >= start and (end is None or key <= end):
                 matches.append(key)
         return merge_sort(matches)
