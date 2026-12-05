@@ -2,12 +2,30 @@ import sys
 
 from kvstore.log import Log
 from kvstore.responses import (
+    ERR_IN_TRANSACTION,
+    ERR_NO_TRANSACTION,
     ERR_NOT_INTEGER,
     ERR_UNKNOWN_COMMAND,
     ERR_WRONG_ARGS,
     ERR_WRONGTYPE,
+    OK,
+    QUEUED,
 )
 from kvstore.store import Store
+
+# Commands that change data. Inside a transaction these are queued.
+WRITE_COMMANDS = (
+    "SET",
+    "DEL",
+    "MSET",
+    "INCR",
+    "DECR",
+    "FLUSHDB",
+    "EXPIRE",
+    "HSET",
+    "LPUSH",
+    "RPUSH",
+)
 
 
 def parse(line: str) -> tuple[str, list[str]] | None:
@@ -154,6 +172,41 @@ def _run(store: Store, command: str, args: list[str], log: Log | None = None) ->
     return ERR_UNKNOWN_COMMAND
 
 
+class Session:
+    """One user session: a store, a log, and an optional open transaction."""
+
+    def __init__(self, store: Store, log: Log | None = None) -> None:
+        self.store = store
+        self.log = log
+        # None means no transaction; a list means BEGIN was called.
+        self.pending: list[tuple[str, list[str]]] | None = None
+
+    def handle(self, command: str, args: list[str]) -> str:
+        """Run a command, handling BEGIN/COMMIT/ABORT and queuing writes."""
+        if command == "BEGIN":
+            if self.pending is not None:
+                return ERR_IN_TRANSACTION
+            self.pending = []
+            return OK
+        if command == "COMMIT":
+            if self.pending is None:
+                return ERR_NO_TRANSACTION
+            # Nothing was written to data.db until now.
+            for queued_command, queued_args in self.pending:
+                execute(self.store, queued_command, queued_args, self.log)
+            self.pending = None
+            return OK
+        if command == "ABORT":
+            if self.pending is None:
+                return ERR_NO_TRANSACTION
+            self.pending = None  # just throw the queued writes away
+            return OK
+        if self.pending is not None and command in WRITE_COMMANDS:
+            self.pending.append((command, args))
+            return QUEUED
+        return execute(self.store, command, args, self.log)
+
+
 def main() -> None:
     """Read commands from stdin until EXIT or end of input."""
     log = Log()
@@ -161,11 +214,12 @@ def main() -> None:
     # Rebuild the in-memory data from data.db (no log passed: don't re-write).
     for command, args in log.replay():
         execute(store, command, args)
+    session = Session(store, log)
     for line in sys.stdin:
         parsed = parse(line)
         if parsed is None:
             continue  # ignore blank lines
         command, args = parsed
         if command == "EXIT":
-            break
-        print(execute(store, command, args, log), flush=True)
+            break  # an open transaction is simply discarded
+        print(session.handle(command, args), flush=True)

@@ -1,4 +1,4 @@
-from kvstore.cli import execute, parse
+from kvstore.cli import Session, execute, parse
 from kvstore.log import Log
 from kvstore.responses import (
     ERR_NOT_INTEGER,
@@ -166,3 +166,28 @@ def test_range_wrong_args_and_output():
     assert execute(store, "RANGE", ["a"]) == ERR_WRONG_ARGS
     execute(store, "MSET", ["b", "1", "a", "1", "z", "1"])
     assert execute(store, "RANGE", ["a", "b"]) == "a\nb"
+
+
+def test_transaction_commit_and_abort(tmp_path):
+    log = Log(str(tmp_path / "data.db"))
+    session = Session(Store(), log)
+    session.handle("BEGIN", [])
+    assert session.handle("SET", ["a", "1"]) == "QUEUED"
+    assert log.replay() == []  # nothing on disk yet
+    session.handle("COMMIT", [])
+    assert session.handle("GET", ["a"]) == "1"
+    assert log.replay() == [("SET", ["a", "1"])]
+
+    session.handle("BEGIN", [])
+    session.handle("SET", ["b", "2"])
+    session.handle("ABORT", [])
+    assert session.handle("GET", ["b"]) == "(nil)"
+    assert log.replay() == [("SET", ["a", "1"])]
+
+
+def test_transaction_errors():
+    session = Session(Store())
+    assert session.handle("COMMIT", []) == "ERR no transaction in progress"
+    assert session.handle("ABORT", []) == "ERR no transaction in progress"
+    session.handle("BEGIN", [])
+    assert session.handle("BEGIN", []) == "ERR transaction already in progress"
