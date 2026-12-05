@@ -14,39 +14,42 @@ from kvstore.store import Store
 
 
 def test_parse_blank_line_returns_none():
-    assert parse("   \n") is None
+    assert parse("   \n") is None  # blank line is ignored
 
 
 def test_parse_is_case_insensitive():
-    assert parse("get a") == ("GET", ["a"])
+    assert parse("get a") == ("GET", ["a"])  # lowercase command is uppercased
 
 
 def test_parse_set_keeps_spaces_in_value():
-    assert parse("SET a hello world") == ("SET", ["a", "hello world"])
+    assert parse("SET a hello world") == (
+        "SET",
+        ["a", "hello world"],
+    )  # spaces in value are preserved
 
 
 def test_execute_set_then_get():
     store = Store()
-    assert execute(store, "SET", ["a", "1"]) == OK
-    assert execute(store, "GET", ["a"]) == "1"
+    assert execute(store, "SET", ["a", "1"]) == OK  # SET returns OK
+    assert execute(store, "GET", ["a"]) == "1"  # GET returns the value
 
 
 def test_execute_get_missing_key():
     store = Store()
-    assert execute(store, "GET", ["missing"]) == NIL
+    assert execute(store, "GET", ["missing"]) == NIL  # missing key returns NIL
 
 
 def test_execute_del_then_exists():
     store = Store()
     execute(store, "SET", ["a", "1"])
-    assert execute(store, "EXISTS", ["a"]) == "1"
+    assert execute(store, "EXISTS", ["a"]) == "1"  # key exists
     assert execute(store, "DEL", ["a"]) == "1"
     assert execute(store, "EXISTS", ["a"]) == "0"
 
 
 def test_execute_set_missing_value_is_wrong_args():
     store = Store()
-    assert execute(store, "SET", ["a"]) == ERR_WRONG_ARGS
+    assert execute(store, "SET", ["a"]) == ERR_WRONG_ARGS  # missing value is wrong args
 
 
 def test_execute_get_without_key_is_wrong_args():
@@ -60,7 +63,7 @@ def test_execute_unknown_command():
 
 
 def test_parse_handles_windows_line_endings():
-    assert parse("GET a\r\n") == ("GET", ["a"])
+    assert parse("GET a\r\n") == ("GET", ["a"])  # Windows line endings are stripped
 
 
 def test_restart_restores_state(tmp_path):

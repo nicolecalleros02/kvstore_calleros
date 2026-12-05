@@ -1,3 +1,5 @@
+"""Store: the command logic. No printing or parsing happens here."""
+
 import math
 import time
 from collections.abc import Callable
